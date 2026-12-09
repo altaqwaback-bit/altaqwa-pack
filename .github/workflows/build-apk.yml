@@ -1,0 +1,71 @@
+
+name: Build ALTAQWA PACK APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Extract Flutter project
+        run: |
+          mkdir -p /tmp/altaqwa
+          FOUND=false
+
+          for archive in "$GITHUB_WORKSPACE"/*.zip; do
+            [ -f "$archive" ] || continue
+            mkdir -p "/tmp/altaqwa/$(basename "$archive" .zip)"
+            unzip -q "$archive" -d "/tmp/altaqwa/$(basename "$archive" .zip)"
+            PROJECT=$(find "/tmp/altaqwa/$(basename "$archive" .zip)" -name pubspec.yaml -print -quit)
+
+            if [ -n "$PROJECT" ]; then
+              PROJECT_DIR=$(dirname "$PROJECT")
+              echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+              FOUND=true
+              break
+            fi
+          done
+
+          if [ "$FOUND" = false ]; then
+            echo "Flutter project not found in ZIP files"
+            exit 1
+          fi
+
+      - name: Prepare Android
+        run: |
+          cd "$PROJECT_DIR"
+          flutter create --platforms=android .
+
+      - name: Build APK
+        run: |
+          cd "$PROJECT_DIR"
+          flutter pub get
+          flutter build apk --release
+
+      - name: Save APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ALTAQWA-PACK-APK
+          path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
